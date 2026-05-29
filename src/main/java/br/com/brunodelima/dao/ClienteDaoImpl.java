@@ -1,121 +1,85 @@
 package br.com.brunodelima.dao;
 
-import br.com.brunodelima.infra.ConexaoBanco;
+import br.com.brunodelima.infra.JPAUtil;
 import br.com.brunodelima.model.Cliente;
-
-import java.sql.*;
-import java.util.ArrayList;
+import jakarta.persistence.EntityManager;
 import java.util.List;
 
 public class ClienteDaoImpl implements IClienteDao {
 
     @Override
     public String salvar(Cliente cliente) {
-        String sql = "INSERT INTO cliente (nome, cpf, email, telefone) VALUES (?, ?, ?, ?)";
-
-        try (Connection conn = ConexaoBanco.obterConexao();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-            stmt.setString(1, cliente.getNome());
-            stmt.setString(2, cliente.getCpf());
-            stmt.setString(3, cliente.getEmail());
-            stmt.setString(4, cliente.getTelefone());
-            stmt.executeUpdate();
-
+        EntityManager em = JPAUtil.getEntityManager();
+        try {
+            em.getTransaction().begin();
+            em.persist(cliente);
+            em.getTransaction().commit();
             return "Cliente salvo com sucesso: " + cliente.getNome();
-
-        } catch (SQLException e) {
+        } catch (Exception e) {
+            em.getTransaction().rollback();
             return "Erro ao salvar cliente: " + e.getMessage();
+        } finally {
+            em.close();
         }
     }
 
     @Override
     public String atualizar(Cliente cliente) {
-        String sql = "UPDATE cliente SET nome = ?, email = ?, telefone = ? WHERE cpf = ?";
-
-        try (Connection conn = ConexaoBanco.obterConexao();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-            stmt.setString(1, cliente.getNome());
-            stmt.setString(2, cliente.getEmail());
-            stmt.setString(3, cliente.getTelefone());
-            stmt.setString(4, cliente.getCpf());
-            int linhasAfetadas = stmt.executeUpdate();
-
-            if (linhasAfetadas == 0) return "Nenhum cliente encontrado com CPF: " + cliente.getCpf();
+        EntityManager em = JPAUtil.getEntityManager();
+        try {
+            em.getTransaction().begin();
+            em.merge(cliente);
+            em.getTransaction().commit();
             return "Cliente atualizado com sucesso: " + cliente.getNome();
-
-        } catch (SQLException e) {
+        } catch (Exception e) {
+            em.getTransaction().rollback();
             return "Erro ao atualizar cliente: " + e.getMessage();
+        } finally {
+            em.close();
         }
     }
 
     @Override
     public String excluir(String cpf) {
-        String sql = "DELETE FROM cliente WHERE cpf = ?";
-
-        try (Connection conn = ConexaoBanco.obterConexao();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-            stmt.setString(1, cpf);
-            int linhasAfetadas = stmt.executeUpdate();
-
-            if (linhasAfetadas == 0) return "Nenhum cliente encontrado com CPF: " + cpf;
+        EntityManager em = JPAUtil.getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Cliente cliente = buscarPorCpf(cpf);
+            if (cliente == null) return "Nenhum cliente encontrado com CPF: " + cpf;
+            em.remove(em.merge(cliente));
+            em.getTransaction().commit();
             return "Cliente excluído com sucesso.";
-
-        } catch (SQLException e) {
+        } catch (Exception e) {
+            em.getTransaction().rollback();
             return "Erro ao excluir cliente: " + e.getMessage();
+        } finally {
+            em.close();
         }
     }
 
     @Override
     public Cliente buscarPorCpf(String cpf) {
-        String sql = "SELECT nome, cpf, email, telefone FROM cliente WHERE cpf = ?";
-
-        try (Connection conn = ConexaoBanco.obterConexao();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-            stmt.setString(1, cpf);
-            ResultSet rs = stmt.executeQuery();
-
-            if (rs.next()) {
-                return new Cliente(
-                        rs.getString("nome"),
-                        rs.getString("cpf"),
-                        rs.getString("email"),
-                        rs.getString("telefone")
-                );
-            }
-
-        } catch (SQLException e) {
-            System.err.println("Erro ao buscar cliente: " + e.getMessage());
+        EntityManager em = JPAUtil.getEntityManager();
+        try {
+            return em.createQuery(
+                            "SELECT c FROM Cliente c WHERE c.cpf = :cpf", Cliente.class)
+                    .setParameter("cpf", cpf)
+                    .getSingleResult();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            em.close();
         }
-
-        return null;
     }
 
     @Override
     public List<Cliente> listarTodos() {
-        List<Cliente> clientes = new ArrayList<>();
-        String sql = "SELECT nome, cpf, email, telefone FROM cliente";
-
-        try (Connection conn = ConexaoBanco.obterConexao();
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-
-            while (rs.next()) {
-                clientes.add(new Cliente(
-                        rs.getString("nome"),
-                        rs.getString("cpf"),
-                        rs.getString("email"),
-                        rs.getString("telefone")
-                ));
-            }
-
-        } catch (SQLException e) {
-            System.err.println("Erro ao listar clientes: " + e.getMessage());
+        EntityManager em = JPAUtil.getEntityManager();
+        try {
+            return em.createQuery("SELECT c FROM Cliente c", Cliente.class)
+                    .getResultList();
+        } finally {
+            em.close();
         }
-
-        return clientes;
     }
 }
